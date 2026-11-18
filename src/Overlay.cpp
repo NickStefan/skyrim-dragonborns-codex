@@ -5,6 +5,7 @@
 #include "Esp.h"
 #include "Hotkeys.h"
 #include "Input.h"
+#include "Lang.h"
 #include "LockpickHud.h"
 #include "Menu.h"
 #include "MenuFramework.h"
@@ -36,7 +37,20 @@ namespace Overlay
 		Fonts                g_fonts;
 		float                g_autoScale{ 1.0f };  // from the resolution; fonts are baked at this size
 		ImVec2               g_cursor{ 0.0f, 0.0f };
-		ImVector<ImWchar>    g_glyphRanges;
+		// The current language's fonts the menu fonts were loaded with.
+		struct LangFonts
+		{
+			std::filesystem::path font, body, heading, title;
+
+			bool operator==(const LangFonts&) const = default;
+
+			static LangFonts Current()
+			{
+				const auto& info = Lang::CurrentInfo();
+				return { info.font, info.fontBody, info.fontHeading, info.fontTitle };
+			}
+		};
+		LangFonts g_langFonts;
 
 		HWND             g_hwnd{ nullptr };
 		WNDPROC          g_originalWndProc{ nullptr };
@@ -103,9 +117,24 @@ namespace Overlay
 			return path.is_absolute() ? path : kOwnDir / path;
 		}
 
+		// A fallback font's bytes, read once and kept for the session: every menu font merges the same fallbacks, and
+		// a CJK font can be 20 MB.
+		std::vector<char>& FileData(const std::filesystem::path& a_path)
+		{
+			static std::map<std::filesystem::path, std::vector<char>> cache;
+			auto [it, inserted] = cache.try_emplace(a_path);
+			if (inserted) {
+				std::ifstream file{ a_path, std::ios::binary };
+				it->second.assign(std::istreambuf_iterator<char>{ file }, {});
+			}
+			return it->second;
+		}
+
 		// The first existing candidate, at its size before scaling (ImGui 1.92 bakes glyphs at whatever size is
-		// pushed, so a new resolution or menu size needs no atlas rebuild). Segoe UI and its symbol font are merged
-		// in behind it for glyphs the font lacks (arrows, stars, ◆).
+		// pushed, so a new resolution or menu size needs no atlas rebuild). Merged in behind it for glyphs the font
+		// lacks: the current language's font, the other languages' fonts (so the language list shows every name in
+		// its own script), then Segoe UI and its symbol font (arrows, stars, ◆). The current language's comes first
+		// so it wins where two language fonts overlap (Chinese and Japanese share most Han characters).
 		ImFont* LoadFont(const std::vector<std::filesystem::path>& a_candidates, float a_size)
 		{
 			auto& io = ImGui::GetIO();
@@ -116,16 +145,29 @@ namespace Overlay
 				ImFontConfig config;
 				config.OversampleH = 2;
 				config.OversampleV = 2;
-				auto font = io.Fonts->AddFontFromFileTTF(path.string().c_str(), a_size, &config, g_glyphRanges.Data);
+				auto font = io.Fonts->AddFontFromFileTTF(path.string().c_str(), a_size, &config);
 				if (!font) {
 					continue;
 				}
-				for (const auto& fallback : { kWinFonts / "segoeui.ttf", kWinFonts / "seguisym.ttf" }) {
-					if (fallback != path && std::filesystem::exists(fallback)) {
-						ImFontConfig merge;
-						merge.MergeMode = true;
-						io.Fonts->AddFontFromFileTTF(fallback.string().c_str(), a_size, &merge, g_glyphRanges.Data);
+				std::vector<std::filesystem::path> fallbacks{ g_langFonts.font };
+				for (const auto& language : Lang::Languages()) {
+					fallbacks.insert(fallbacks.end(), { language.font, language.fontBody });
+				}
+				fallbacks.insert(fallbacks.end(), { kWinFonts / "segoeui.ttf", kWinFonts / "seguisym.ttf" });
+				std::vector<std::filesystem::path> merged;
+				for (const auto& fallback : fallbacks) {
+					if (fallback.empty() || fallback == path || std::ranges::contains(merged, fallback) || !std::filesystem::exists(fallback)) {
+						continue;
 					}
+					auto& data = FileData(fallback);
+					if (data.empty()) {
+						continue;
+					}
+					ImFontConfig merge;
+					merge.MergeMode = true;
+					merge.FontDataOwnedByAtlas = false;
+					io.Fonts->AddFontFromMemoryTTF(data.data(), static_cast<int>(data.size()), a_size, &merge);
+					merged.push_back(fallback);
 				}
 				logger::info("Font {} ({:.0f}px)", path.string(), a_size);
 				return font;
@@ -137,16 +179,16 @@ namespace Overlay
 		{
 			auto&       io = ImGui::GetIO();
 			const auto& settings = Settings::Get();
+			g_langFonts = LangFonts::Current();
 
-			ImFontGlyphRangesBuilder builder;
-			builder.AddRanges(io.Fonts->GetGlyphRangesCyrillic());
-			static constexpr ImWchar kExtra[] = { 0x2010, 0x2027, 0x2030, 0x203A, 0x2116, 0x2116, 0x2190, 0x21BB, 0x2605, 0x2606, 0x25C6, 0x25C6, 0 };
-			builder.AddRanges(kExtra);
-			builder.BuildRanges(&g_glyphRanges);
-
-			const auto body = FromSetting(settings.fontBody);
-			const auto heading = FromSetting(settings.fontHeading);
-			const auto title = FromSetting(settings.fontTitle);
+			// A language's typeface stands in for a font the player has left at its default.
+			const Settings::Data defaults;
+			const auto           pick = [](const std::string& a_setting, const std::string& a_default, const std::filesystem::path& a_language) {
+				return a_setting == a_default && !a_language.empty() ? a_language : FromSetting(a_setting);
+			};
+			const auto body = pick(settings.fontBody, defaults.fontBody, g_langFonts.body);
+			const auto heading = pick(settings.fontHeading, defaults.fontHeading, g_langFonts.heading);
+			const auto title = pick(settings.fontTitle, defaults.fontTitle, g_langFonts.title);
 			g_fonts.body = LoadFont({ body, kOwnDir / "body.ttf", kWinFonts / "segoeui.ttf", kWinFonts / "arial.ttf" }, settings.fontBodySize);
 			g_fonts.caption = LoadFont({ body, kOwnDir / "body.ttf", kWinFonts / "segoeui.ttf", kWinFonts / "arial.ttf" }, std::round(settings.fontBodySize * 0.8f));
 			g_fonts.heading = LoadFont({ heading, kOwnDir / "heading.ttf", kWinFonts / "georgiab.ttf", kWinFonts / "segoeuib.ttf" }, settings.fontHeadingSize);
@@ -206,6 +248,10 @@ namespace Overlay
 			if (const float scale = AutoScale(io.DisplaySize); scale != g_autoScale) {
 				g_autoScale = scale;
 				Menu::ApplyStyle();
+			}
+			if (LangFonts::Current() != g_langFonts) {
+				io.Fonts->ClearFonts();
+				LoadFonts();
 			}
 
 			ImGui_ImplDX11_NewFrame();

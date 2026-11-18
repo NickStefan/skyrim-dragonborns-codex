@@ -53,7 +53,7 @@ namespace Settings
 		std::vector<Command>                 commands;
 		std::vector<Kit>                     kits;
 		bool                                 testBridge{ false };  // see TestBridge.h
-		std::string                          language;  // "ru", "en" or empty = the game's language
+		std::string                          language;  // a lang/<code>.ini, e.g. "en", or empty = the game's language
 		EspLook                              esp;
 
 		// Fonts: a path relative to Data/SKSE/Plugins/DragonbornsCodex or an absolute one; sizes in pixels at 1080p.

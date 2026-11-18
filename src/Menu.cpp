@@ -3493,9 +3493,18 @@ namespace Menu
 				[&] {
 					BeginCard("card.appearance");
 					if (BeginRow("service.language", "service.menu_text_language", S(220))) {
-						int lang = Lang::Current() == Lang::Id::kRussian ? 0 : 1;
-						if (Segmented("language", &lang, { "Русский", "English" })) {
-							Lang::Set(lang == 0 ? Lang::Id::kRussian : Lang::Id::kEnglish);
+						const auto& languages = Lang::Languages();
+						const auto  current = Lang::Current();
+						ImGui::SetNextItemWidth(S(220));
+						if (ImGui::BeginCombo("##language", languages[current].name.c_str(), ImGuiComboFlags_HeightLarge)) {
+							for (std::size_t i = 0; i < languages.size(); ++i) {
+								ImGui::PushID(static_cast<int>(i));
+								if (ImGui::Selectable(languages[i].name.c_str(), i == current)) {
+									Lang::Set(i);
+								}
+								ImGui::PopID();
+							}
+							ImGui::EndCombo();
 						}
 						EndRow(nullptr);
 					}
@@ -4124,7 +4133,7 @@ namespace Menu
 			dl->AddText({ p.x + S(62), p.y + S(2) }, T().title, "DRAGONBORN'S CODEX");
 			ImGui::PopFont();
 			PushFont(Overlay::GetFonts().caption);
-			dl->AddText({ p.x + S(62), p.y + S(28) }, T().sideText, Lang::Fmt("sidebar.0_2_0_open_close", ToggleKeyName()).c_str());
+			dl->AddText({ p.x + S(62), p.y + S(28) }, T().sideText, std::format("{} · {}", CODEX_VERSION_STRING, Lang::Fmt("sidebar.open_close", ToggleKeyName())).c_str());
 			ImGui::PopFont();
 			ImGui::Dummy({ 0, S(52) });
 			Ornament();

@@ -2,7 +2,7 @@
 
 Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the top.
 
-## Unreleased
+## 1.1.0
 
 ### Added
 
@@ -23,6 +23,22 @@ Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the to
   installed: a **Dragonborn's Codex** section with a General page that shows the menu's keyboard key and
   gamepad combo, and an **Open Dragonborn's Codex** button that closes the framework's menu and opens this one.
   The framework is optional; without it nothing changes.
+- Polish (`pl.ini`, complete) and German (`de.ini`, the main pages and settings so far; the rest shows in
+  English) menu text. Machine-assisted; corrections from native speakers are welcome.
+- Translations are drop-in files: every `<code>.ini` in `Data/SKSE/Plugins/DragonbornsCodex/lang/` is a
+  language, listed in a dropdown in Service > Appearance > Language. Keys a translation leaves out show in
+  English, so translations keep working as text is added. A file can set `language.name` (its name in the list),
+  `language.game` (the game's `sLanguage` values it is picked for automatically, such as `GERMAN`) and
+  fonts: `language.font` supplies only the characters the menu's fonts lack (such as CJK), and
+  `language.fontBody`, `language.fontHeading` and `language.fontTitle` replace the menu's typefaces while the
+  language is chosen, unless the player has set their own fonts in `DragonbornsCodex.ini`. Font paths are
+  relative to `Data/SKSE/Plugins/DragonbornsCodex`, like the ini's font settings, so they go in the same
+  `fonts/`. Every language's fonts are loaded, so the list shows each name in its own script; the chosen
+  language's font goes first where two overlap (Chinese and Japanese share most Han characters). Without a chosen language the menu
+  follows the game's language when a file claims it, else English.
+- The menu's fonts draw every character they have. Before, only Basic Latin, Latin-1 (enough for German,
+  French and Spanish), Cyrillic and a few symbols were loaded, so letters such as Polish ł, Czech č or Turkish ş
+  and symbols such as ● showed as `?`.
 - The ini explains `toggleKey` (a DirectInput scan code in decimal; 210 is Insert).
 - The menu header shows **Current target: \<name\>**, or **Current target: none**, in place of the
   "Game connected" label, which was always shown.
@@ -43,6 +59,8 @@ Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the to
 
 ### Changed
 
+- The version under the sidebar's title comes from the plugin instead of the language files, which
+  had "1.0.0" written into the text (key `sidebar.0_2_0_open_close` is now `sidebar.open_close`).
 - Settings now live in `Data/SKSE/Plugins/DragonbornsCodex.ini`, next to the DLL (with Mod Organizer 2, in
   Overwrite), instead of `Documents/My Games/Skyrim Special Edition/SKSE/`. The log and character profiles
   (now `SKSE/DragonbornsCodexProfiles`) stay in the SKSE folder.

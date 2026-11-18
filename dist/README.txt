@@ -30,8 +30,20 @@ Documents\My Games\Skyrim Special Edition\SKSE\DragonbornsCodexProfiles\   chara
 Per-save state goes into the SKSE co-save next to your save.
 
 Languages
-English and Russian (Data\SKSE\Plugins\DragonbornsCodex\lang). Translations are plain .ini files: copy en.ini,
-translate the values and pick the language in Service -> Appearance.
+English, Russian, Polish and German (partly; the rest shows in English). Every <code>.ini in Data\SKSE\Plugins\DragonbornsCodex\lang is a language; pick one in
+Service -> Appearance. Without a choice the menu follows the game's language, else English.
+
+To translate: copy en.ini to, say, de.ini and translate the values. Lines you leave out (or delete) show in
+English, so a translation keeps working when later versions add text. A translation can be its own mod that
+installs only lang\de.ini (and, if it needs one, a font in fonts\). Keys the file can set about itself:
+  language.name=Deutsch            name in the language list
+  language.game=GERMAN             picked automatically when the game's sLanguage is this
+  language.font=fonts\MyFont.ttf   font for only the characters the menu fonts lack (CJK, for one)
+  language.fontBody=...            fonts that replace the menu's text, heading and title fonts for this
+  language.fontHeading=...         language (heading defaults to body, title to heading), unless you set your
+  language.fontTitle=...           own fonts in DragonbornsCodex.ini
+Font paths are relative to Data\SKSE\Plugins\DragonbornsCodex, like the menu's own fonts. Each language's
+fonts are loaded for every language, so the list can show every name in its own script.
 
 License and source code
 Dragonborn's Codex - Copyright (C) 2026 lnocriesl
