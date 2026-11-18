@@ -3638,8 +3638,13 @@ namespace Menu
 					std::string value;
 					const char* label;
 				};
+				// GetGoldAmount dereferences the default-object gold form with no null check and crashes
+				// when that lookup comes back empty. Gold is form 0xF; the game's own counter is an
+				// Address Library call.
+				const auto goldForm = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F);
+				const auto gold = goldForm ? player->GetItemCount(goldForm) : 0;
 				const Tile tiles[] = {
-					{ Icon::kCoin, std::format("{}", player->GetGoldAmount()), "feat.gold" },
+					{ Icon::kCoin, std::format("{}", gold), "feat.gold" },
 					{ Icon::kSparkles, std::format("{}", player->GetPlayerRuntimeData().perkCount), "progress.perk_points" },
 					{ Icon::kDragon, std::format("{:.0f}", avo->GetActorValue(RE::ActorValue::kDragonSouls)), "feat.dragon_souls" },
 					{ Icon::kPin, std::format("{}", Cheats::SavedPoints().size()), "card.my_points" },

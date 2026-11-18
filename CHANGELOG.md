@@ -2,6 +2,12 @@
 
 Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the top.
 
+## 1.1.1
+
+### Fixed
+
+- Opening the menu crashed on Skyrim 1.6.1170. The home page's gold tile called CommonLib's `GetGoldAmount`, which dereferences the default-object gold form with no null check when that lookup comes back empty. The tile now uses the game's own item count for gold (form `0xF`).
+
 ## 1.1.0
 
 ### Added
