@@ -23,8 +23,8 @@ Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the to
   installed: a **Dragonborn's Codex** section with a General page that shows the menu's keyboard key and
   gamepad combo, and an **Open Dragonborn's Codex** button that closes the framework's menu and opens this one.
   The framework is optional; without it nothing changes.
-- Polish (`pl.ini`, complete) and German (`de.ini`, the main pages and settings so far; the rest shows in
-  English) menu text. Machine-assisted; corrections from native speakers are welcome.
+- German (`de.ini`) and Polish (`pl.ini`) menu text. Machine-assisted; corrections from native speakers are
+  welcome.
 - Translations are drop-in files: every `<code>.ini` in `Data/SKSE/Plugins/DragonbornsCodex/lang/` is a
   language, listed in a dropdown in Service > Appearance > Language. Keys a translation leaves out show in
   English, so translations keep working as text is added. A file can set `language.name` (its name in the list),

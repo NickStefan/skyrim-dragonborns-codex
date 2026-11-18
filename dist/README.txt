@@ -30,7 +30,7 @@ Documents\My Games\Skyrim Special Edition\SKSE\DragonbornsCodexProfiles\   chara
 Per-save state goes into the SKSE co-save next to your save.
 
 Languages
-English, Russian, Polish and German (partly; the rest shows in English). Every <code>.ini in Data\SKSE\Plugins\DragonbornsCodex\lang is a language; pick one in
+English, Russian, German and Polish. Every <code>.ini in Data\SKSE\Plugins\DragonbornsCodex\lang is a language; pick one in
 Service -> Appearance. Without a choice the menu follows the game's language, else English.
 
 To translate: copy en.ini to, say, de.ini and translate the values. Lines you leave out (or delete) show in
