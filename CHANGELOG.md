@@ -2,6 +2,12 @@
 
 Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the top.
 
+## 1.1.2
+
+### Fixed
+
+- The menu did not appear with Open Shaders or Community Shaders HDR on: Insert and the SKSE Menu Framework button did nothing visible. HDR output rebuilds the final frame from the scene plus the game's UI target at Present, which erased an overlay drawn straight onto the swap chain's back buffer. The menu now draws into the game's framebuffer target, which those mods composite like the game's own menus. Without HDR that target is the back buffer, so nothing changes there.
+
 ## 1.1.1
 
 ### Fixed

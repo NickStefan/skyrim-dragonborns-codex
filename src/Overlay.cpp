@@ -32,6 +32,8 @@ namespace Overlay
 		ID3D11Device*        g_device{ nullptr };
 		ID3D11DeviceContext* g_context{ nullptr };
 
+		RE::BSGraphics::RendererData* g_rendererData{ nullptr };
+
 		std::atomic_bool     g_ready{ false };
 		std::recursive_mutex g_mutex;
 		Fonts                g_fonts;
@@ -270,16 +272,24 @@ namespace Overlay
 			}
 			ImGui::Render();
 
-			// Created per frame so we never hold a back-buffer reference across ResizeBuffers.
-			ID3D11Texture2D* backBuffer = nullptr;
-			if (FAILED(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&backBuffer)))) {
-				return;
-			}
-			ID3D11RenderTargetView* rtv = nullptr;
-			g_device->CreateRenderTargetView(backBuffer, nullptr, &rtv);
-			backBuffer->Release();
-			if (!rtv) {
-				return;
+			// The game's framebuffer target, not the swap chain's back buffer: HDR shader mods (Community/Open
+			// Shaders) point it at their UI texture and rebuild the back buffer from the scene plus that texture
+			// at Present, so anything drawn straight onto the back buffer is overwritten.
+			ID3D11RenderTargetView* rtv = reinterpret_cast<ID3D11RenderTargetView*>(
+				g_rendererData->renderTargets[RE::RENDER_TARGET::kFRAMEBUFFER].RTV);
+			if (rtv) {
+				rtv->AddRef();
+			} else {
+				// Created per frame so we never hold a back-buffer reference across ResizeBuffers.
+				ID3D11Texture2D* backBuffer = nullptr;
+				if (FAILED(g_swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&backBuffer)))) {
+					return;
+				}
+				g_device->CreateRenderTargetView(backBuffer, nullptr, &rtv);
+				backBuffer->Release();
+				if (!rtv) {
+					return;
+				}
 			}
 
 			ID3D11RenderTargetView* prevRTV = nullptr;
@@ -321,6 +331,7 @@ namespace Overlay
 		g_swapChain = reinterpret_cast<IDXGISwapChain*>(window->swapChain);
 		g_device = reinterpret_cast<ID3D11Device*>(RE::BSGraphics::Renderer::GetDevice());
 		g_context = reinterpret_cast<ID3D11DeviceContext*>(data->context);
+		g_rendererData = data;
 		if (!g_device || !g_context) {
 			logger::error("Overlay: no D3D11 device/context");
 			return;
