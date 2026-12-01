@@ -6,6 +6,7 @@
 #include "Input.h"
 #include "Magic.h"
 #include "MenuFramework.h"
+#include "RisaMenu.h"
 #include "Overlay.h"
 #include "Settings.h"
 #include "SkillCap.h"
@@ -17,6 +18,9 @@ namespace
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
 	{
 		switch (a_msg->type) {
+		case SKSE::MessagingInterface::kPostLoad:
+			RisaMenu::Register();
+			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			Lang::Load();
 			Catalog::BuildForms();
