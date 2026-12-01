@@ -1,7 +1,8 @@
 # Dragonborn's Codex
 
 An in-game cheat and tool menu for Skyrim SE/AE, as an SKSE plugin built on CommonLibSSE-NG
-(alandtse v15.7.0, official prebuilt MSVC bundle) and Dear ImGui 1.92.8.
+(alandtse v15.7.0, official prebuilt MSVC bundle) and Dear ImGui 1.92.8. When Risa's All-In-One Menu
+is installed, the menu also registers itself there as a launcher entry through Risa's public integration API.
 
 This is a fork of lnocriesl's Dragonborn's Codex 1.0.0, rebuilt from the source that shipped with the
 release. The original built with CMake and vcpkg on Windows; this one builds on Linux.

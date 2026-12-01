@@ -19,6 +19,7 @@ namespace Input
 		constexpr std::uint32_t kWheelDown = 9;
 
 		std::atomic_bool g_open{ false };
+		std::atomic_bool g_hotkeyEnabled{ true };
 
 		// Modifier keys held, for the layout-switch chords.
 		bool g_alt = false, g_shift = false, g_ctrl = false;
@@ -226,7 +227,7 @@ namespace Input
 			}
 			// The combo's other buttons still do their usual thing while it is being pressed.
 			const auto& toggle = ToggleButtons();
-			if (a_button->IsDown() && !toggle.empty() && std::ranges::contains(toggle, id) && std::ranges::all_of(toggle, [](auto a_b) { return g_padHeld.contains(a_b); }) &&
+			if (a_button->IsDown() && g_hotkeyEnabled && !toggle.empty() && std::ranges::contains(toggle, id) && std::ranges::all_of(toggle, [](auto a_b) { return g_padHeld.contains(a_b); }) &&
 				(IsMenuOpen() || CanOpen())) {
 				SetMenuOpen(!IsMenuOpen());
 				return;
@@ -337,8 +338,9 @@ namespace Input
 				return;  // captured for a key binding
 			}
 			const auto toggleKey = Settings::Get().toggleKey;
-			if (a_isDown && (a_id == toggleKey || (a_id == kEscape && IsMenuOpen()))) {
-				const bool open = a_id == toggleKey ? !IsMenuOpen() : false;
+			const bool togglePressed = a_id == toggleKey && g_hotkeyEnabled;
+			if (a_isDown && (togglePressed || (a_id == kEscape && IsMenuOpen()))) {
+				const bool open = togglePressed ? !IsMenuOpen() : false;
 				if (!open || CanOpen()) {
 					SetMenuOpen(open);
 				}
@@ -503,6 +505,12 @@ namespace Input
 		if (!IsMenuOpen() && CanOpen()) {
 			SetMenuOpen(true);
 		}
+	}
+
+	void SetMenuHotkeyEnabled(bool a_enabled)
+	{
+		g_hotkeyEnabled = a_enabled;
+		logger::info("Input: native menu hotkey {}", a_enabled ? "enabled" : "disabled");
 	}
 
 	bool IsKeyHeld(std::uint32_t a_dik) { return a_dik < g_held.size() && g_held[a_dik]; }

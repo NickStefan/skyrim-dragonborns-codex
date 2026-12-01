@@ -2,6 +2,14 @@
 
 Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the top.
 
+## Unreleased
+
+### Added
+
+- Risa's All-In-One Menu integration: when its DLL is installed, Dragonborn's Codex registers its main window
+  as a launcher entry through the public integration API (v5 with a v1 fallback). While Risa owns the entry, the
+  mod's native keyboard/gamepad toggle is disabled in memory; excluding it in Risa restores the native hotkey.
+
 ## 1.1.2
 
 ### Fixed

@@ -19,6 +19,10 @@ namespace Input
 	// Opens the menu if the game is in a state where the toggle key would (a game loaded, no main menu or console).
 	void TryOpenMenu();
 
+	// A launcher (Risa's All-In-One Menu) owns the native hotkey while integrated:
+	// false disables only the keyboard/gamepad toggle; TryOpenMenu and SetMenuOpen still work.
+	void SetMenuHotkeyEnabled(bool a_enabled);
+
 	// Gamepad right stick, -1..1 (y up); the overlay moves the cursor with it while the menu is open.
 	std::pair<float, float> RightStick();
 
