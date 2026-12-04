@@ -2,6 +2,13 @@
 
 Changes in this fork of lnocriesl's Dragonborn's Codex. The newest are at the top.
 
+## 1.1.3
+
+### Fixed
+
+- Turning on **Immortal Followers** could crash the game. The feature flagged followers essential by rewriting their NPC base forms and kept a list of the changed bases in shared state that the per-frame update (Present hook), the follower poll (SKSE task) and the save/load callbacks all touched, and it collected raw actor pointers across the high-actor iteration. It now polls the current followers (player teammates in the CurrentFollowerFaction, plus the player's horse) and sets the essential flag on each actor itself — which is what the game reads — healing them as before. No base forms are changed, so nothing leaks into saves; a co-save written by an older version has its recorded bases made mortal again once on load.
+- The same poll crashed again on 1.6.640 by calling `QLastRiddenMount()`. That function returns a handle by value, so the call passed a hidden pointer where the game expects the player, and the game then read the mount handle off that pointer. The poll now reads the handle field directly (player + 0x91C on 1.6.629–1.6.678) and skips the horse on other game versions.
+
 ## 1.1.2
 
 ### Fixed

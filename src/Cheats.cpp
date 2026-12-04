@@ -110,8 +110,10 @@ namespace Cheats
 		// Perks / spells / shouts the "learn all" buttons and auto perks gave, so they can be taken back.
 		std::vector<RE::FormID> g_learned;
 		std::vector<RE::FormID> g_stashes;  // containers the player put things into: the autoloot never empties them
-		// NPC bases "immortal followers" made essential, so exactly those are made mortal again.
-		std::vector<RE::FormID> g_madeEssential;
+		// True while the last "immortal followers" poll flagged followers essential, so one more
+		// poll runs after the switch goes off and clears the flags again. Written by the poll
+		// (SKSE task), read by Update (Present hook): atomic, no container is shared any more.
+		std::atomic_bool g_followersProtected{ false };
 		// Enchantments "Legendary Gear" made stronger (created form -> the enchantment it was made from),
 		// so pressing again starts from the original strength instead of compounding.
 		std::unordered_map<RE::FormID, RE::FormID> g_boostedEnchantments;
@@ -886,12 +888,9 @@ namespace Cheats
 			}
 		}
 
-		// Immortal followers: every current unique follower (player teammate) and the player's horse is essential
-		// — at worst they kneel and get up again — and gets its health topped up, so it rarely even gets there.
-		// The game recomputes the reference's own essential flag all the time, so the flag is set on the NPC
-		// base instead. The game may write that into the save with the rest of the NPC, so the changed bases
-		// are kept in the co-save too: dismissed followers / the switch going off (also after loading) restore
-		// exactly those.
+		// Older versions set the essential flag on the NPC base and kept the changed bases in the
+		// co-save (record 'IMMF'), because the game may write a changed base into the save itself.
+		// Only used to undo exactly those on load now; nothing sets base flags any more.
 		void SetEssential(RE::TESNPC* a_npc, bool a_essential)
 		{
 			auto& flags = a_npc->actorData.actorBaseFlags;
@@ -902,43 +901,65 @@ namespace Cheats
 			}
 		}
 
+		// Immortal followers: every current follower (player teammate in the CurrentFollowerFaction)
+		// and the player's horse is flagged essential — at worst they kneel and get up again — and
+		// gets its health topped up, so it rarely even gets there.
+		//
+		// The flag goes on the actor itself, not its NPC base: Actor::IsEssential() reads exactly
+		// this per-actor flag, a base is shared with every copy of a generic NPC (enemies included)
+		// and a changed base can be written into the save. The game recomputes the per-actor flag
+		// from base and quest aliases now and then, so the 100 ms poll keeps re-asserting it while
+		// the switch is on and clears it (one last poll) when it goes off; a dismissed follower's
+		// flag is the game's own again. All work happens here on the task, actors are handled inside
+		// the iteration (no raw pointers are kept) and the only state shared with Update is the
+		// atomic g_followersProtected.
+		void ProtectFollower(RE::Actor* a_actor, bool a_enable)
+		{
+			auto& flags = a_actor->GetActorRuntimeData().boolFlags;
+			if (a_enable) {
+				flags.set(RE::Actor::BOOL_FLAGS::kEssential);
+				const auto damage = a_actor->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kDamage, RE::ActorValue::kHealth);
+				if (damage < 0.0f) {
+					a_actor->AsActorValueOwner()->RestoreActorValue(RE::ActorValue::kHealth, -damage);
+				}
+			} else if (auto base = a_actor->GetActorBase(); !base || !base->IsEssential()) {
+				// Not for actors essential by base: their flag is the game's, not ours to clear.
+				flags.reset(RE::Actor::BOOL_FLAGS::kEssential);
+			}
+		}
+
+		// QLastRiddenMount() returns ActorHandle by value, and that type has a destructor, so the
+		// call passes a hidden pointer in rcx and the player in rdx. The game function takes the
+		// player in rcx and reads the handle at +0x91C (info data at 0x8D8, handle at +0x44, on
+		// 1.6.629 through the 1.6.659/678 builds). Calling it reads that offset off the hidden
+		// pointer and crashes. Read the field. Later game versions skip the horse.
+		RE::NiPointer<RE::Actor> PlayerMount(RE::PlayerCharacter* a_player)
+		{
+			const auto version = REL::Module::get().version();
+			if (!REL::Module::IsAE() || version < SKSE::RUNTIME_SSE_1_6_629 || version >= SKSE::RUNTIME_SSE_1_6_1130) {
+				return {};
+			}
+			const auto& handle = *reinterpret_cast<const RE::ActorHandle*>(reinterpret_cast<const std::byte*>(a_player) + 0x91C);
+			return handle.get();
+		}
+
 		void KeepFollowersAlive(RE::PlayerCharacter* a_player, bool a_enable)
 		{
-			std::vector<RE::Actor*> protect;
-			if (a_enable) {
-				RE::ProcessLists::GetSingleton()->ForEachHighActor([&](RE::Actor* a_actor) {
+			static auto* followerFaction = RE::TESForm::LookupByEditorID<RE::TESFaction>("CurrentFollowerFaction");
+			if (auto lists = RE::ProcessLists::GetSingleton()) {
+				lists->ForEachHighActor([&](RE::Actor* a_actor) {
 					// Summons and raised dead are teammates too; they stay as they are.
-					if (a_actor && a_actor != a_player && a_actor->IsPlayerTeammate() && !a_actor->IsCommandedActor() && !a_actor->IsDead()) {
-						protect.push_back(a_actor);
+					if (a_actor && a_actor != a_player && !a_actor->IsDead() && !a_actor->IsCommandedActor() &&
+						(a_actor->IsPlayerTeammate() || (followerFaction && a_actor->IsInFaction(followerFaction)))) {
+						ProtectFollower(a_actor, a_enable);
 					}
 					return RE::BSContainer::ForEachResult::kContinue;
 				});
-				if (auto horse = a_player->QLastRiddenMount().get(); horse && !horse->IsDead()) {
-					protect.push_back(horse.get());
-				}
 			}
-			std::erase_if(g_madeEssential, [&](RE::FormID a_id) {
-				const bool keep = std::ranges::any_of(protect, [&](RE::Actor* a_actor) { return a_actor->GetActorBase() && a_actor->GetActorBase()->GetFormID() == a_id; });
-				if (!keep) {
-					if (auto npc = RE::TESForm::LookupByID<RE::TESNPC>(a_id)) {
-						SetEssential(npc, false);
-					}
-				}
-				return !keep;
-			});
-			for (auto actor : protect) {
-				// Only unique NPCs: a generic base (guards, bandits, hired templates) is shared with every copy,
-				// enemies included. Those followers just get their health topped up.
-				if (auto npc = actor->GetActorBase(); npc && npc->IsUnique() && !npc->IsEssential()) {
-					SetEssential(npc, true);
-					g_madeEssential.push_back(npc->GetFormID());
-					logger::info("Immortal followers: {:08X} \"{}\" made essential", npc->GetFormID(), npc->GetName());
-				}
-				const auto damage = actor->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kDamage, RE::ActorValue::kHealth);
-				if (damage < 0.0f) {
-					actor->AsActorValueOwner()->RestoreActorValue(RE::ActorValue::kHealth, -damage);
-				}
+			if (auto horse = PlayerMount(a_player); horse && !horse->IsDead()) {
+				ProtectFollower(horse.get(), a_enable);
 			}
+			g_followersProtected = a_enable;
 		}
 
 		// The Papyrus script object a_script attached to a form (a quest, a reference...).
@@ -1800,12 +1821,6 @@ namespace Cheats
 					a_intfc->WriteRecordData(formID);
 				}
 			}
-			if (a_intfc->OpenRecord(kRecordEssential, 1)) {
-				a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_madeEssential.size()));
-				for (auto formID : g_madeEssential) {
-					a_intfc->WriteRecordData(formID);
-				}
-			}
 			if (a_intfc->OpenRecord(kRecordBoostedEnchantments, 1)) {
 				a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_boostedEnchantments.size()));
 				for (const auto& [created, original] : g_boostedEnchantments) {
@@ -1834,8 +1849,26 @@ namespace Cheats
 					ReadPoints(a_intfc);
 					continue;
 				}
-				if ((type == kRecordLearned || type == kRecordEssential || type == kRecordStashes) && version == 1) {
-					auto&         list = type == kRecordLearned ? g_learned : type == kRecordStashes ? g_stashes : g_madeEssential;
+				if (type == kRecordEssential && version == 1) {
+					// Written by older versions: NPC bases "immortal followers" had made essential.
+					// Nothing does that any more, so undo it once here and forget the list.
+					std::uint32_t count = 0;
+					a_intfc->ReadRecordData(count);
+					for (std::uint32_t i = 0; i < count; ++i) {
+						RE::FormID formID = 0;
+						if (a_intfc->ReadRecordData(formID) && a_intfc->ResolveFormID(formID, formID)) {
+							if (auto npc = RE::TESForm::LookupByID<RE::TESNPC>(formID)) {
+								SetEssential(npc, false);
+							}
+						}
+					}
+					if (count) {
+						logger::info("Co-save: {} NPC bases made mortal again (old immortal-followers list)", count);
+					}
+					continue;
+				}
+				if ((type == kRecordLearned || type == kRecordStashes) && version == 1) {
+					auto&         list = type == kRecordLearned ? g_learned : g_stashes;
 					std::uint32_t count = 0;
 					a_intfc->ReadRecordData(count);
 					for (std::uint32_t i = 0; i < count; ++i) {
@@ -1994,13 +2027,9 @@ namespace Cheats
 			g_learned.clear();
 			g_boostedEnchantments.clear();
 			Enchanter::Revert();
-			// Base forms keep runtime changes until the game quits: undo them before another save loads.
-			for (auto formID : g_madeEssential) {
-				if (auto npc = RE::TESForm::LookupByID<RE::TESNPC>(formID)) {
-					SetEssential(npc, false);
-				}
-			}
-			g_madeEssential.clear();
+			// Immortal followers only sets per-actor flags now; the game re-derives them from the
+			// bases on load, so there is nothing to undo. Just stop the poll's clearing pass.
+			g_followersProtected = false;
 			g_station.reset();
 			g_merchantSummoned = false;
 			ApplyAnySoul(false);
@@ -2115,7 +2144,7 @@ namespace Cheats
 			}
 		}
 		static auto lastFollowers = now;
-		if ((g_state.immortalFollowers || !g_madeEssential.empty()) && now - lastFollowers > 100ms) {
+		if ((g_state.immortalFollowers || g_followersProtected.load()) && now - lastFollowers > 100ms) {
 			lastFollowers = now;
 			RunOnPlayer([on = g_state.immortalFollowers](RE::PlayerCharacter* a_player) { KeepFollowersAlive(a_player, on); });
 		}
